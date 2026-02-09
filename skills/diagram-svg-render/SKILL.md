@@ -294,6 +294,48 @@ from diagram-graphic-design:
 6. **Text rendering** — No clipping, correct alignment, proper wrapping
 7. **Composition** — Elements follow the spatial layout plan
 8. **Z-order** — Backgrounds behind content, text on top
+9. **Bounding box containment** — Every element fits inside its container (see below)
+
+### Bounding Box Containment Check
+
+This is the single most common source of SVG rendering bugs. After building the
+SVG, verify that **every element's bounding box** (including text) stays within
+its parent container's bounds. SVG has no overflow clipping by default — elements
+that exceed their container will draw on top of neighbors.
+
+**How to check:** For each container (column background, row card, group box),
+compute its bounds `(x, y, x + w, y + h)`, then verify every child element:
+
+1. **Text labels beside shapes.** Estimate text width at 0.55 × font-size ×
+   character count. Verify `text_x + text_width < container_right`. If a label
+   sits to the right of a bar or shape, the shape width + gap + label width must
+   fit within the container width.
+
+2. **Child shapes inside cards.** Compute each shape's bottom edge
+   (`y + height` for rects, `cy + r` for circles). Verify it doesn't exceed the
+   card's bottom edge. Bars anchored to a baseline should grow upward, not
+   downward past the card.
+
+3. **Text overlapping adjacent shapes.** When a text label and a shape share a
+   row, check that the text's estimated bounding box doesn't intersect the
+   shape's bounding box. Shift one or the other if they collide.
+
+4. **Marker overshoot.** Arrow markers extend beyond the line endpoint by
+   `markerWidth` units. Account for this when placing arrows near container edges.
+
+**Formula for text-beside-shape containment:**
+```
+shape_right = shape_x + shape_width
+label_right = shape_right + gap + (char_count × font_size × 0.55)
+assert label_right <= container_x + container_width
+```
+
+If the assertion fails, reduce the shape width to make room:
+```
+max_shape_width = container_width - gap - label_width - left_padding
+```
+
+Run this check on every container before writing the final SVG.
 
 ---
 
@@ -308,3 +350,6 @@ from diagram-graphic-design:
 | Fonts wrong | System font not available | Use fallback font stack |
 | Special chars break SVG | Unescaped `<`, `&` | XML-escape text content |
 | foreignObject blank | Missing `xmlns` on HTML | Add `xmlns="http://www.w3.org/1999/xhtml"` |
+| Label overflows container | Shape + gap + label > container width | Reduce shape width; compute max from container bounds minus label space |
+| Child shape exceeds card | Shape bottom edge below card bottom | Scale shape height to fit; anchor to card bottom and grow upward |
+| Text overlaps adjacent shape | Text bbox intersects shape bbox | Shift shape rightward or move label; ensure gap between text right edge and shape left edge |

@@ -390,6 +390,21 @@ After running the JSX and reading the exported PNG:
 - No overlapping elements?
 - Spacing between elements consistent with spec?
 
+**Bounding Box Containment Checklist:**
+Every element must fit inside its parent container. Check each container (column
+background, card, group rect) and verify every child stays within bounds:
+- Text labels beside shapes: shape width + gap + label width ≤ container width.
+  Estimate text width as `charCount × fontSize × 0.55` for Helvetica.
+- Child shapes inside cards: shape bottom edge (`y + height` for rects,
+  `cy + radius` for circles) ≤ card bottom edge. Scale or reposition if not.
+- Text overlapping adjacent shapes: ensure the text bounding box and shape
+  bounding box don't intersect. Add a gap or shift one element.
+- Arrow/arrowhead overshoot: arrowheads extend past the line end. Keep arrows
+  clear of container edges by the arrowhead length.
+
+This is the most common class of rendering bug. Run this check explicitly on
+every container before moving to the next evaluation step.
+
 **24-Rule Audit from Skill 3 (Sample)**
 If applicable:
 - Rule: "All headline text is bold" → Is all headline text visibly bold?
@@ -408,6 +423,9 @@ If applicable:
 | MRAP error / "app is busy" | Stale Illustrator document or missing delay | Run document cleanup script. Add `delay 2` after closing. Retry. |
 | JSX syntax error | Typo in JSX, missing semicolon | Check error message in Script Editor. Review JSX for typos, unclosed braces. |
 | PNG not exported or blank | Export path wrong, or doc not saved | Verify export path exists on Mac. Check `File` object creation. Debug with `alert()`. |
+| Label overflows container | Shape + gap + label wider than container | Reduce shape width; compute max from container bounds minus label space. |
+| Child shape exceeds card | Shape bottom edge below card bottom | Scale shape height to fit; anchor to card bottom and grow upward. |
+| Text overlaps adjacent shape | Text bbox intersects shape bbox | Shift shape or text; ensure gap between text right edge and shape left edge. |
 
 ### Phase 4: Iterate
 
