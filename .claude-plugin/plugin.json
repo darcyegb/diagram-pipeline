@@ -1,7 +1,7 @@
 {
   "name": "diagram-pipeline",
-  "version": "1.0.0",
-  "description": "Four-skill pipeline for creating information design diagrams in Adobe Illustrator. Decomposes diagram creation into content analysis, visual encoding, graphic design, and ExtendScript rendering — grounded in Tufte, Cleveland & McGill, Gestalt, and Müller-Brockmann.",
+  "version": "1.1.0",
+  "description": "Pipeline for creating information design diagrams with two rendering backends: Adobe Illustrator (ExtendScript) and SVG (no dependencies). Decomposes diagram creation into content analysis, visual encoding, graphic design, and rendering — grounded in Tufte, Cleveland & McGill, Gestalt, and Muller-Brockmann.",
   "author": {
     "name": "Darcy"
   }

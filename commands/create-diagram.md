@@ -1,5 +1,5 @@
 ---
-description: Create an information design diagram in Adobe Illustrator
+description: Create an information design diagram (Illustrator or SVG)
 argument-hint: "<source material, concept, or description>"
 ---
 
@@ -12,6 +12,6 @@ Read the `diagram-orchestrator` skill and follow its instructions to run the ful
 1. **Content Analysis** → produce content specification
 2. **Visual Encoding** → produce visual plan
 3. **Graphic Design** → produce design specification
-4. **Illustrator Render** → produce .ai file + PNG export
+4. **Render** → choose Illustrator (→ .ai + PNG) or SVG (→ .svg + PNG)
 
-The orchestrator skill handles routing, re-entry, and layer identification. Start there.
+The orchestrator skill handles renderer selection, routing, re-entry, and layer identification. Start there.

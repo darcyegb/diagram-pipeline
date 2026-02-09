@@ -1,20 +1,23 @@
 ---
 name: diagram-orchestrator
 description: >
-  Orchestrate the four-skill diagram pipeline: content analysis → visual encoding →
-  graphic design → Illustrator rendering. Routes user requests to the appropriate skill,
-  manages the handoff of specifications between skills, and provides re-entry points
-  when the user identifies problems at any layer. Use this skill as the primary entry
-  point when asked to create a diagram, chart, or visual explanation. Also use when the
-  user wants to modify an existing diagram and you need to determine which layer the
-  change belongs to. Triggers on: create a diagram, make a diagram, visualize this,
-  diagram this, Illustrator diagram, information design, one-pager, visual explanation.
+  Orchestrate the diagram pipeline: content analysis → visual encoding →
+  graphic design → rendering (Illustrator or SVG). Routes user requests to the
+  appropriate skill, manages the handoff of specifications between skills, and provides
+  re-entry points when the user identifies problems at any layer. Use this skill as the
+  primary entry point when asked to create a diagram, chart, or visual explanation.
+  Also use when the user wants to modify an existing diagram and you need to determine
+  which layer the change belongs to. Triggers on: create a diagram, make a diagram,
+  visualize this, diagram this, Illustrator diagram, SVG diagram, information design,
+  one-pager, visual explanation, render as SVG, no Illustrator, web diagram, portable diagram.
 ---
 
 # Diagram Pipeline Orchestrator
 
-Entry point for creating information design diagrams. Routes work through four
+Entry point for creating information design diagrams. Routes work through
 specialized skills, each handling a distinct layer of the design process.
+The first three skills (content → encoding → design) are shared; the final
+rendering step branches to either Illustrator or SVG.
 
 ## The Pipeline
 
@@ -40,14 +43,42 @@ User request (document, concept, data)
 └──────────────┬──────────────┘
                │
                ▼
-┌─────────────────────────────┐
-│  Skill 4: Illustrator Render│  Make it real
-│  diagram-illustrator-render │  → .ai file, PNG export
-└─────────────────────────────┘
+        ┌──────┴──────┐
+        │  Renderer?  │
+        └──┬───────┬──┘
+           │       │
+     ┌─────┘       └─────┐
+     ▼                    ▼
+┌────────────────┐  ┌────────────────┐
+│  Skill 4a:     │  │  Skill 4b:     │
+│  Illustrator   │  │  SVG Render    │
+│  Render        │  │                │
+│  → .ai + PNG   │  │  → .svg + PNG  │
+└────────────────┘  └────────────────┘
 ```
 
 Each skill produces a structured YAML specification that the next skill consumes.
 The user can approve, modify, or reject the output at each stage.
+
+## Renderer Selection
+
+After Skill 3 completes, choose the renderer:
+
+**Use Illustrator (Skill 4a)** when:
+- User explicitly requests Illustrator / .ai output
+- User needs editable vector layers with named groups
+- User will do further manual editing in Illustrator
+- Illustrator is installed and accessible via osascript
+
+**Use SVG (Skill 4b)** when:
+- User explicitly requests SVG / "no Illustrator" / "portable"
+- Illustrator is not installed or not available
+- Output is for web embedding or browser display
+- User wants a self-contained file with no app dependencies
+- User wants to version-control the diagram (SVG is text-based)
+
+**Default:** If the user doesn't specify, check whether Illustrator is available.
+If yes, use Illustrator. If no, use SVG. When in doubt, ask.
 
 ## When to Use This Skill
 
@@ -121,7 +152,11 @@ palette, element styling, and composition rules — all as concrete values
 Most users will approve this quickly. Designers may want to adjust colors, fonts,
 or spacing — those are Skill 3 decisions.
 
-### Step 5: Run Skill 4 — Render in Illustrator
+### Step 5: Render the Diagram
+
+Choose the renderer based on the Renderer Selection rules above.
+
+#### Step 5a: Illustrator Renderer
 
 Read the `diagram-illustrator-render` skill. Feed it both the visual plan (Skill 2)
 and the design spec (Skill 3).
@@ -132,15 +167,42 @@ and the design spec (Skill 3).
 issues (misalignment, wrong colors, text overflow, MRAP errors). Typically 2-4
 iterations.
 
+#### Step 5b: SVG Renderer
+
+Read the `diagram-svg-render` skill. Feed it both the visual plan (Skill 2)
+and the design spec (Skill 3).
+
+**Output:** An SVG file, optionally converted to PNG for review.
+
+**Evaluation loop:** Read the SVG file to view it. Check against the design spec.
+Fix rendering issues (text clipping, missing markers, foreignObject problems).
+Typically 2-3 iterations. SVG is declarative, so iteration is faster — no
+app launch or osascript round-trips.
+
+**SVG-specific notes:**
+- Coordinate system is top-left origin, Y-down (simpler than Illustrator)
+- No text measurement available — approximate at 0.55× font-size per character
+- Use `<marker>` for arrows instead of manual arrowhead triangles
+- Use `<foreignObject>` for wrapped text
+- Convert to PNG via `cairosvg` if the user needs raster output
+
 **Final checkpoint:** Show the user the rendered diagram. If they identify issues,
 route to the appropriate skill (see below).
 
 ### Step 6: Final Export
 
 Once approved:
+
+**Illustrator path:**
 - Export PNG at 200% for digital use
 - Save .ai for future editing
 - Optionally export PDF for print
+- Copy to the workspace folder
+
+**SVG path:**
+- Save .svg as the primary deliverable
+- Optionally convert to PNG via cairosvg at desired resolution
+- Optionally export PDF via cairosvg
 - Copy to the workspace folder
 
 ## Routing Guide: Where Does This Problem Live?
@@ -178,7 +240,7 @@ direction, reading order, can't see the difference, clutter, pattern.
 **Signal words:** colors, fonts, spacing, alignment, grid, typography, hierarchy,
 professional, polish, clean up, looks off, feels wrong.
 
-### Route to Skill 4 (Illustrator Render) if:
+### Route to Skill 4a (Illustrator Render) if:
 - "Text is behind the boxes" / "Elements are overlapping"
 - "The export is blurry" / "Wrong file format"
 - "Illustrator threw an error" / "Script didn't work"
@@ -187,6 +249,16 @@ professional, polish, clean up, looks off, feels wrong.
 
 **Signal words:** rendering, Illustrator, error, export, z-order, overlap, blurry,
 positions, script, JSX, MRAP.
+
+### Route to Skill 4b (SVG Render) if:
+- "Text is clipped" / "Text overflows the box"
+- "Arrows aren't showing" / "Markers are missing"
+- "The foreignObject isn't rendering" / "HTML inside SVG is blank"
+- "SVG looks different in different browsers"
+- "Need PNG instead of SVG" / "Convert to raster"
+
+**Signal words:** SVG, markup, viewBox, marker, foreignObject, text clipping,
+xmlns, browser rendering, cairosvg, convert to PNG.
 
 ### Ambiguous Cases
 
@@ -222,13 +294,16 @@ Changes at an upstream skill may invalidate downstream work:
 
 | Change at | Must re-run |
 |-----------|-------------|
-| Skill 1 (content) | Skills 2, 3, 4 |
-| Skill 2 (encoding) | Skills 3, 4 |
-| Skill 3 (design) | Skill 4 only |
-| Skill 4 (render) | Nothing — just fix and re-render |
+| Skill 1 (content) | Skills 2, 3, 4a/4b |
+| Skill 2 (encoding) | Skills 3, 4a/4b |
+| Skill 3 (design) | Skill 4a or 4b only |
+| Skill 4a/4b (render) | Nothing — just fix and re-render |
+| Switch renderer | Skill 4a ↔ 4b only (design spec is shared) |
 
 In practice, most iterations after the first render are Skill 3 or 4 changes that
 don't cascade. Content and encoding changes are rarer but more expensive.
+Switching between Illustrator and SVG is cheap — the design spec feeds both
+renderers, so only the rendering step re-runs.
 
 ## Quick Start
 
@@ -241,10 +316,11 @@ For the common case — user provides a document and wants a diagram:
 5. Present visual plan → get approval (brief)
 6. Run Skill 3: design grid, type, color, elements
 7. Summarize design choices → get approval (usually quick)
-8. Run Skill 4: write JSX, execute, export PNG
-9. View render → evaluate → fix → iterate (2-4 cycles)
-10. Present final diagram → get approval
-11. Export and deliver
+8. Choose renderer: Illustrator (4a) or SVG (4b) — see Renderer Selection
+9. Run chosen renderer: write JSX/SVG, execute/save, export PNG
+10. View render → evaluate → fix → iterate (2-4 cycles)
+11. Present final diagram → get approval
+12. Export and deliver
 
 ## References
 
@@ -253,4 +329,5 @@ Each skill has its own reference documents. Read them when that skill runs:
 - **Skill 1:** `references/content-writing.md`, `references/output-format.md`
 - **Skill 2:** `references/channel-effectiveness.md`, `references/compositions.md`
 - **Skill 3:** `references/design-rules.md`
-- **Skill 4:** `references/extendscript-api.md`, `references/composition-implementations.md`
+- **Skill 4a:** `references/extendscript-api.md`, `references/composition-implementations.md`
+- **Skill 4b:** `references/svg-patterns.md`
